@@ -20,6 +20,15 @@ enum GIFConverter {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               let original = size(of: source)
         else { throw CocoaError(.fileReadCorruptFile) }
+        // The space the system uses to show 709 videos; `CGColorSpace.itur_709` has another curve
+        // and would give paler colours.
+        let attachments = [
+            kCVImageBufferColorPrimariesKey: kCVImageBufferColorPrimaries_ITU_R_709_2,
+            kCVImageBufferTransferFunctionKey: kCVImageBufferTransferFunction_ITU_R_709_2,
+            kCVImageBufferYCbCrMatrixKey: kCVImageBufferYCbCrMatrix_ITU_R_709_2,
+        ] as CFDictionary
+        guard let colorSpace = CVImageBufferCreateColorSpaceFromAttachments(attachments)?.takeRetainedValue()
+        else { throw CocoaError(.fileWriteUnknown) }
         let scale = min(1, longestSide / max(original.width, original.height))
         // Video encoders only accept even sizes.
         let width = max(2, Int(original.width * scale) / 2 * 2)
@@ -58,7 +67,8 @@ enum GIFConverter {
             try autoreleasepool {
                 // A damaged frame is skipped: the previous one stays on screen longer.
                 if let image = CGImageSourceCreateImageAtIndex(source, index, nil) {
-                    let buffer = try draw(image, width: width, height: height, pool: adaptor.pixelBufferPool)
+                    let buffer = try draw(
+                        image, width: width, height: height, colorSpace: colorSpace, pool: adaptor.pixelBufferPool)
                     guard adaptor.append(buffer, withPresentationTime: seconds(time)) else {
                         throw writer.error ?? CocoaError(.fileWriteUnknown)
                     }
@@ -93,7 +103,7 @@ enum GIFConverter {
 
     /// Transparent areas become black, like behind the GIFs that are played as they are.
     private static func draw(
-        _ image: CGImage, width: Int, height: Int, pool: CVPixelBufferPool?
+        _ image: CGImage, width: Int, height: Int, colorSpace: CGColorSpace, pool: CVPixelBufferPool?
     ) throws -> CVPixelBuffer {
         var created: CVPixelBuffer?
         if let pool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &created) }
@@ -102,7 +112,7 @@ enum GIFConverter {
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let context = CGContext(
             data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.itur_709)!,
+            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { throw CocoaError(.fileWriteUnknown) }
         let area = CGRect(x: 0, y: 0, width: width, height: height)

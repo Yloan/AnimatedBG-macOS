@@ -1,6 +1,7 @@
 import AnimatedBGCore
 import AVFoundation
 import Foundation
+import ImageIO
 import Testing
 @testable import WallpaperLibrary
 
@@ -50,6 +51,26 @@ struct ImportTests {
         // Ten frames without a delay, shown 0.1 s each.
         #expect(abs(range.duration.seconds - 1) < 0.01)
         #expect(size == CGSize(width: 1920, height: 1080))
+        #expect(try colour(of: #require(library.thumbnailURL(for: wallpaper)), isCloseTo: source))
+    }
+
+    /// The thumbnail may come from any frame near its nominal time.
+    private func colour(of thumbnail: URL, isCloseTo gif: URL) throws -> Bool {
+        func pixel(_ url: URL, _ frame: Int) throws -> [Int] {
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, frame, nil))
+            var bytes = [UInt8](repeating: 0, count: 4)
+            let context = try #require(CGContext(
+                data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return bytes.prefix(3).map(Int.init)
+        }
+        let shown = try pixel(thumbnail, 0)
+        return try (0..<10).contains { frame in
+            try zip(shown, pixel(gif, frame)).allSatisfy { abs($0 - $1) <= 6 }
+        }
     }
 
     @Test func importsStillGIF() async throws {
