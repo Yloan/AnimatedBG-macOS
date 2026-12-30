@@ -38,6 +38,8 @@ enum SystemReadings {
             displayAreas, windows: windows, ownPID: ProcessInfo.processInfo.processIdentifier)
     }
 
+    /// Without an `NSApplication` instance (as in the tests), `visibleFrame` ignores the menu bar
+    /// of secondary screens.
     static var displayAreas: [DisplayArea] {
         // The first screen is always the primary one, at the origin of both coordinate systems.
         guard let primaryHeight = NSScreen.screens.first?.frame.height else { return [] }
