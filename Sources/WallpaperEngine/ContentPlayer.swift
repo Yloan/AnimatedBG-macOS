@@ -8,7 +8,8 @@ let log = Logger(subsystem: "AnimatedBG", category: "WallpaperEngine")
 @MainActor
 protocol ContentPlayer: AnyObject {
     var layer: CALayer { get }
-    /// Called once: `true` when the first frame is ready, `false` when the file cannot be played.
+    /// Called with `true` once the first frame is ready, and with `false` if the file cannot be
+    /// played, which can also happen after a successful start.
     var onLoaded: ((Bool) -> Void)? { get set }
     func setPaused(_ paused: Bool)
     func setScaling(_ mode: ScalingMode)

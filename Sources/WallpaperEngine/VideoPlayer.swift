@@ -10,6 +10,7 @@ final class VideoPlayer: ContentPlayer {
     let playerLayer = AVPlayerLayer()
     private(set) var looper: AVPlayerLooper?
     private var isPaused = false
+    private var hasLoaded = false
     private var loading: Task<Void, Never>?
     private var observations: [NSKeyValueObservation] = []
 
@@ -76,7 +77,7 @@ final class VideoPlayer: ContentPlayer {
             },
             playerLayer.observe(\.isReadyForDisplay, options: .initial) { [weak self] layer, _ in
                 guard layer.isReadyForDisplay else { return }
-                Task { @MainActor in self?.finishLoading(true) }
+                Task { @MainActor in self?.finishLoading() }
             },
         ]
         applyPause()
@@ -90,11 +91,12 @@ final class VideoPlayer: ContentPlayer {
     private func fail() {
         log.error("Video cannot be played")
         stop()
-        finishLoading(false)
+        onLoaded?(false)
     }
 
-    private func finishLoading(_ succeeded: Bool) {
-        onLoaded?(succeeded)
-        onLoaded = nil
+    private func finishLoading() {
+        guard !hasLoaded else { return }
+        hasLoaded = true
+        onLoaded?(true)
     }
 }

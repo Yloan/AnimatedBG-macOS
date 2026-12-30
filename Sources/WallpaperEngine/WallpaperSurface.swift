@@ -22,7 +22,11 @@ final class WallpaperSurface {
         // When loading fails the window stays hidden and the system wallpaper is visible.
         player.onLoaded = { [weak self] succeeded in
             guard let self else { return }
-            if succeeded && showsWindow { window.orderFrontRegardless() }
+            if !succeeded {
+                window.orderOut(nil)
+            } else if showsWindow {
+                window.orderFrontRegardless()
+            }
             replaced?.close()
             replaced = nil
         }
@@ -31,6 +35,7 @@ final class WallpaperSurface {
     func move(to screen: Screen) {
         window.setFrame(screen.frame, display: true)
         player.setPixelSize(screen.pixelSize)
+        replaced?.move(to: screen)
     }
 
     func close() {
