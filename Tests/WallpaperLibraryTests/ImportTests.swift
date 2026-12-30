@@ -33,7 +33,8 @@ struct ImportTests {
         #expect(notified == [[wallpaper]])
         #expect(try Data(contentsOf: source) == original)
         #expect(try Data(contentsOf: library.fileURL(for: wallpaper)) == original)
-        #expect(pixelSize(of: try #require(library.thumbnailURL(for: wallpaper))) == CGSize(width: 640, height: 360))
+        let thumbnail = try #require(library.thumbnailURL(for: wallpaper))
+        #expect(pixelSize(of: thumbnail) == CGSize(width: 640, height: 360))
     }
 
     @Test func importsStillGIF() async throws {
@@ -53,8 +54,8 @@ struct ImportTests {
     @Test func videoThumbnailFollowsRotation() async throws {
         let source = try await sandbox.makeVideo(width: 1280, height: 720, rotated: true)
         let wallpaper = try await library.importFile(at: source)
-        let size = try #require(pixelSize(of: try #require(library.thumbnailURL(for: wallpaper))))
-        #expect(size == CGSize(width: 360, height: 640))
+        let thumbnail = try #require(library.thumbnailURL(for: wallpaper))
+        #expect(pixelSize(of: thumbnail) == CGSize(width: 360, height: 640))
     }
 
     @Test func contentWinsOverExtension() async throws {

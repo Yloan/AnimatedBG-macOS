@@ -27,6 +27,14 @@ struct SettingsStoreTests {
         #expect(try Data(contentsOf: sandbox.settings.appendingPathExtension("corrupt")) == Data("{".utf8))
     }
 
+    @Test func unreadableFileIsNotTreatedAsCorrupt() throws {
+        try FileSettingsStore(rootURL: sandbox.root).save(AppSettings(volume: 0.1))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: sandbox.settings.path)
+        #expect { try FileSettingsStore(rootURL: sandbox.root) } throws: { isStorageError($0) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: sandbox.settings.path)
+        #expect(try FileSettingsStore(rootURL: sandbox.root).load().volume == 0.1)
+    }
+
     @Test func failedSaveThrowsAndKeepsPreviousSettings() throws {
         let store = try FileSettingsStore(rootURL: sandbox.root)
         try sandbox.setRootWritable(false)

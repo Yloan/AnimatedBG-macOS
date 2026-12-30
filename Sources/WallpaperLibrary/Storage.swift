@@ -14,11 +14,12 @@ enum Storage {
     }
 
     /// Returns nil when the file is absent, or unusable: it is then kept under a `.corrupt` name.
-    /// Throws if it cannot be moved aside, since the next save would overwrite it.
+    /// Throws if it cannot be read or moved aside, since the next save would overwrite it.
     static func load<T: Decodable>(_ type: T.Type, from url: URL) throws -> T? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data = try wrappingErrors { try Data(contentsOf: url) }
         do {
-            return try JSONDecoder().decode(type, from: Data(contentsOf: url))
+            return try JSONDecoder().decode(type, from: data)
         } catch {
             try wrappingErrors { try FileManager.default.moveItem(at: url, to: freeBackupURL(for: url)) }
             return nil
