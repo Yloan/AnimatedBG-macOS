@@ -16,7 +16,7 @@ struct LibraryView: View {
 
     var body: some View {
         content
-            .frame(minWidth: 460, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
+            .frame(minWidth: 560, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom, spacing: 0) { if model.isImporting { importProgress } }
             .overlay { if isDropTargeted { dropHighlight } }
             .dropDestination(for: URL.self) { urls, _ in
@@ -38,7 +38,7 @@ struct LibraryView: View {
             .modifier(RenameAlert(wallpaper: $renamed, name: $newName, model: model))
             .modifier(DeleteDialog(wallpaper: $deleted, model: model))
             .alert(
-                "Fichiers non importés", isPresented: isPresent($rejectionMessage), presenting: rejectionMessage
+                "Fichiers non importés", isPresented: isShowingRejection, presenting: rejectionMessage
             ) { _ in
                 Button("OK") {}
             } message: { Text($0) }
@@ -50,7 +50,7 @@ struct LibraryView: View {
             ContentUnavailableView {
                 Label("Aucun fond d'écran", systemImage: "photo.on.rectangle.angled")
             } description: {
-                Text("Glissez une vidéo ou un GIF dans cette fenêtre, ou choisissez un fichier.\nFormats acceptés : MP4, MOV, M4V et GIF.")
+                Text("Glissez une vidéo ou un GIF ici, ou choisissez un fichier.\nFormats acceptés : MP4, MOV, M4V et GIF.")
             } actions: {
                 Button("Importer…") { isChoosingFiles = true }
                     .buttonStyle(.borderedProminent)
@@ -107,6 +107,11 @@ struct LibraryView: View {
             .strokeBorder(Color.accentColor, lineWidth: 3)
             .padding(4)
             .allowsHitTesting(false)
+    }
+
+    /// Waits for the model's own error alert: SwiftUI drops one of two alerts shown at once.
+    private var isShowingRejection: Binding<Bool> {
+        Binding { rejectionMessage != nil && model.errorMessage == nil } set: { if !$0 { rejectionMessage = nil } }
     }
 
     private func importFiles(_ urls: [URL]) {

@@ -19,6 +19,10 @@ struct MenuContent: View {
     var body: some View {
         let status = PlaybackStatus(model: model)
         Text(status.text)
+        if model.errorMessage != nil {
+            // The library window shows the message; a menu cannot present an alert.
+            Button("Afficher l'erreur…", action: openLibrary)
+        }
         Button(model.settings.isPausedByUser ? "Reprendre" : "Pause") { model.togglePause() }
             .disabled(status == .noWallpaper)
 
@@ -29,10 +33,8 @@ struct MenuContent: View {
 
         Divider()
 
-        Button("Ouvrir la bibliothèque…") {
-            FrontWindow.library.show { openWindow(id: FrontWindow.libraryID) }
-        }
-        .keyboardShortcut("o")
+        Button("Ouvrir la bibliothèque…", action: openLibrary)
+            .keyboardShortcut("o")
         Button("Réglages…") {
             FrontWindow.settings.show { openSettings() }
         }
@@ -42,6 +44,10 @@ struct MenuContent: View {
 
         Button("Quitter AnimatedBG") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
+    }
+
+    private func openLibrary() {
+        FrontWindow.library.show { openWindow(id: FrontWindow.libraryID) }
     }
 
     private var wallpaperMenu: some View {
