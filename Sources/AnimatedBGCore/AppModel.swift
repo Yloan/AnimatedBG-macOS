@@ -45,7 +45,11 @@ public final class AppModel {
             self?.displays = $0
             self?.applyAll()
         }
-        monitor.onChange = { [weak self] display, _ in self?.applyPause(display) }
+        engine.onVisibilityChanged = { [weak self] in self?.applyPause($0) }
+        monitor.onChange = { [weak self] in
+            guard let self else { return }
+            displays.forEach { self.applyPause($0.id) }
+        }
         monitor.update(settings: settings)
         monitor.start()
         applyAll()
@@ -147,7 +151,8 @@ public final class AppModel {
     }
 
     private func applyPause(_ display: DisplayID) {
-        var reasons = monitor.reasons(for: display)
+        var reasons = monitor.reasons
+        if settings.pauseWhenCovered && engine.hiddenDisplays.contains(display) { reasons.insert(.covered) }
         if settings.isPausedByUser { reasons.insert(.user) }
         if pauseReasons[display] != reasons { pauseReasons[display] = reasons }
         engine.setPaused(!reasons.isEmpty, for: display)

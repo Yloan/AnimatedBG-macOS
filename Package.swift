@@ -15,6 +15,8 @@ let package = Package(
             name: "AnimatedBG",
             dependencies: ["AnimatedBGCore", "WallpaperEngine", "WallpaperLibrary", "PlaybackPolicy", "AppUI"]
         ),
+        // Development tool, not part of the app.
+        .executableTarget(name: "EnergyBenchmark", dependencies: ["AnimatedBGCore", "WallpaperEngine"]),
         .testTarget(name: "AnimatedBGCoreTests", dependencies: ["AnimatedBGCore"]),
         .testTarget(name: "WallpaperEngineTests", dependencies: ["WallpaperEngine"]),
         .testTarget(name: "WallpaperLibraryTests", dependencies: ["WallpaperLibrary"]),

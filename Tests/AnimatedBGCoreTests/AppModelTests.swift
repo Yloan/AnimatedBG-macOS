@@ -5,6 +5,8 @@ import Testing
 @MainActor final class FakeEngine: WallpaperRendering {
     var displays = [DisplayInfo(id: DisplayID(rawValue: "A"), name: "A"), DisplayInfo(id: DisplayID(rawValue: "B"), name: "B")]
     var onDisplaysChanged: (([DisplayInfo]) -> Void)?
+    var hiddenDisplays: Set<DisplayID> = []
+    var onVisibilityChanged: ((DisplayID) -> Void)?
     var content: [DisplayID: WallpaperContent] = [:]
     var paused: [DisplayID: Bool] = [:]
     func setContent(_ c: WallpaperContent?, for display: DisplayID) { content[display] = c }
@@ -12,6 +14,10 @@ import Testing
     func setScaling(_ mode: ScalingMode) {}
     func setAudio(muted: Bool, volume: Double) {}
     func tearDown() {}
+    func setHidden(_ hidden: Bool, _ d: DisplayID) {
+        if hidden { hiddenDisplays.insert(d) } else { hiddenDisplays.remove(d) }
+        onVisibilityChanged?(d)
+    }
 }
 
 @MainActor final class FakeLibrary: WallpaperLibraryProviding {
@@ -37,13 +43,11 @@ import Testing
 }
 
 @MainActor final class FakeMonitor: PlaybackMonitoring {
-    var onChange: ((DisplayID, Set<PauseReason>) -> Void)?
-    var current: [DisplayID: Set<PauseReason>] = [:]
-    func reasons(for display: DisplayID) -> Set<PauseReason> { current[display] ?? [] }
+    var onChange: (() -> Void)?
+    var reasons: Set<PauseReason> = [] { didSet { onChange?() } }
     func update(settings: AppSettings) {}
     func start() {}
     func stop() {}
-    func set(_ r: Set<PauseReason>, _ d: DisplayID) { current[d] = r; onChange?(d, r) }
 }
 
 @MainActor @Suite struct AppModelTests {
@@ -83,13 +87,26 @@ import Testing
 
     @Test func pauseIsPerDisplayAndUserPauseWins() {
         let m = make()
-        monitor.set([.covered], b)
+        engine.setHidden(true, b)
         #expect(engine.paused == [a: false, b: true])
         m.togglePause()
         #expect(engine.paused == [a: true, b: true])
-        monitor.set([], b)
+        engine.setHidden(false, b)
         #expect(engine.paused[b] == true)
         m.togglePause()
+        #expect(engine.paused == [a: false, b: false])
+    }
+
+    @Test func coverageFollowsItsOptionAndSystemReasonsApplyEverywhere() {
+        let m = make()
+        engine.setHidden(true, b)
+        #expect(m.pauseReasons[b] == [.covered])
+        m.updateSettings { $0.pauseWhenCovered = false }
+        #expect(engine.paused == [a: false, b: false])
+        monitor.reasons = [.battery]
+        #expect(engine.paused == [a: true, b: true])
+        #expect(m.pauseReasons == [a: [.battery], b: [.battery]])
+        monitor.reasons = []
         #expect(engine.paused == [a: false, b: false])
     }
 

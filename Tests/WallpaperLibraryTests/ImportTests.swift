@@ -1,4 +1,5 @@
 import AnimatedBGCore
+import AVFoundation
 import Foundation
 import Testing
 @testable import WallpaperLibrary
@@ -35,6 +36,20 @@ struct ImportTests {
         #expect(try Data(contentsOf: library.fileURL(for: wallpaper)) == original)
         let thumbnail = try #require(library.thumbnailURL(for: wallpaper))
         #expect(pixelSize(of: thumbnail) == CGSize(width: 640, height: 360))
+    }
+
+    @Test func heavyGIFBecomesAVideoOfTheSameLength() async throws {
+        let source = try sandbox.makeGIF("Grand.gif", frames: 10, width: 1921, height: 1080)
+        let wallpaper = try await library.importFile(at: source)
+        #expect(wallpaper.kind == .video && wallpaper.name == "Grand")
+        #expect(try sandbox.contents("Wallpapers") == [wallpaper.fileName])
+        #expect(library.thumbnailURL(for: wallpaper) != nil)
+        let track = try #require(
+            try await AVURLAsset(url: library.fileURL(for: wallpaper)).loadTracks(withMediaType: .video).first)
+        let (range, size) = try await track.load(.timeRange, .naturalSize)
+        // Ten frames without a delay, shown 0.1 s each.
+        #expect(abs(range.duration.seconds - 1) < 0.01)
+        #expect(size == CGSize(width: 1920, height: 1080))
     }
 
     @Test func importsStillGIF() async throws {

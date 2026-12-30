@@ -35,12 +35,33 @@ struct MediaImporter: Sendable {
             throw error
         }
 
+        if wallpaper.kind == .gif, GIFConverter.shouldConvert(copy) {
+            wallpaper = await converted(wallpaper) ?? wallpaper
+        }
+
         let thumbnailName = "\(id.uuidString).jpg"
+        let media = mediaFolder.appending(component: wallpaper.fileName)
         let thumbnail = thumbnailFolder.appending(component: thumbnailName)
-        if (try? await MediaInspector.writeThumbnail(of: copy, kind: format.kind, to: thumbnail)) != nil {
+        if (try? await MediaInspector.writeThumbnail(of: media, kind: wallpaper.kind, to: thumbnail)) != nil {
             wallpaper.thumbnailName = thumbnailName
         }
         return wallpaper
+    }
+
+    /// Replaces the copied GIF by a video. Returns nil, and keeps the GIF, if that fails.
+    private func converted(_ gif: Wallpaper) async -> Wallpaper? {
+        var video = gif
+        video.kind = .video
+        video.fileName = "\(gif.id.uuidString).mp4"
+        let url = mediaFolder.appending(component: video.fileName)
+        guard (try? await GIFConverter.convert(mediaFolder.appending(component: gif.fileName), to: url)) != nil,
+              await MediaInspector.isReadable(url, kind: .video)
+        else {
+            removeFiles(of: video)
+            return nil
+        }
+        removeFiles(of: gif)
+        return video
     }
 
     /// Best effort, for an import that failed.

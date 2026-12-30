@@ -1,4 +1,3 @@
-import AnimatedBGCore
 import AppKit
 import IOKit.ps
 
@@ -29,40 +28,6 @@ enum SystemReadings {
             screenLocked: isScreenLocked,
             sessionInactive: isSessionInactive
         )
-    }
-
-    static var displayIDs: [DisplayID] { NSScreen.screens.compactMap(\.stableDisplayID) }
-
-    static var coveredDisplays: Set<DisplayID> {
-        Coverage.coveredDisplays(
-            displayAreas, windows: windows, ownPID: ProcessInfo.processInfo.processIdentifier)
-    }
-
-    /// Without an `NSApplication` instance (as in the tests), `visibleFrame` ignores the menu bar
-    /// of secondary screens.
-    static var displayAreas: [DisplayArea] {
-        // The first screen is always the primary one, at the origin of both coordinate systems.
-        guard let primaryHeight = NSScreen.screens.first?.frame.height else { return [] }
-        return NSScreen.screens.compactMap { screen in
-            guard let id = screen.stableDisplayID else { return nil }
-            let area = Coverage.topLeftRect(screen.visibleFrame, primaryHeight: primaryHeight)
-            return DisplayArea(id: id, visibleArea: area)
-        }
-    }
-
-    /// Reads only keys that do not need the Screen Recording permission (never the title).
-    static var windows: [WindowSnapshot] {
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
-        return list.compactMap { window in
-            guard let pid = window[kCGWindowOwnerPID as String] as? Int32,
-                  let layer = window[kCGWindowLayer as String] as? Int,
-                  let alpha = window[kCGWindowAlpha as String] as? Double,
-                  let dictionary = window[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: dictionary)
-            else { return nil }
-            return WindowSnapshot(ownerPID: pid, layer: layer, alpha: alpha, bounds: bounds)
-        }
     }
 
     private static var session: [String: Any] {

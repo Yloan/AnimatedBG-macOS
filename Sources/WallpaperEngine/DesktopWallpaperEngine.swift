@@ -6,6 +6,10 @@ import AppKit
 public final class DesktopWallpaperEngine: WallpaperRendering {
     public var displays: [DisplayInfo] { screens.map(\.info) }
     public var onDisplaysChanged: (([DisplayInfo]) -> Void)?
+    public var onVisibilityChanged: ((DisplayID) -> Void)?
+    public var hiddenDisplays: Set<DisplayID> {
+        Set(surfaces.filter { isOccluded($0.value.window) }.keys)
+    }
 
     private(set) var surfaces: [DisplayID: WallpaperSurface] = [:]
     /// Main display first.
@@ -18,19 +22,28 @@ public final class DesktopWallpaperEngine: WallpaperRendering {
 
     private let readScreens: () -> [Screen]
     private let showsWindows: Bool
+    private let isOccluded: (NSWindow) -> Bool
 
     public convenience init() {
         self.init(readScreens: Screen.connected, showsWindows: true)
     }
 
     /// Tests pass fake screens and keep the windows off screen.
-    init(readScreens: @escaping () -> [Screen], showsWindows: Bool) {
+    init(
+        readScreens: @escaping () -> [Screen], showsWindows: Bool,
+        isOccluded: @escaping (NSWindow) -> Bool = { $0.isVisible && !$0.occlusionState.contains(.visible) }
+    ) {
         self.readScreens = readScreens
         self.showsWindows = showsWindows
+        self.isOccluded = isOccluded
         screens = readScreens()
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenParametersChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        // The window server works out visibility itself, taking transparency into account.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(occlusionChanged),
+            name: NSWindow.didChangeOcclusionStateNotification, object: nil)
     }
 
     public func setContent(_ content: WallpaperContent?, for display: DisplayID) {
@@ -87,6 +100,12 @@ public final class DesktopWallpaperEngine: WallpaperRendering {
         for (display, surface) in surfaces {
             surface.player.setAudio(muted: isMuted || display != audible, volume: volume)
         }
+    }
+
+    @objc private func occlusionChanged(_ notification: Notification) {
+        let window = notification.object as? NSWindow
+        guard let display = surfaces.first(where: { $0.value.window === window })?.key else { return }
+        onVisibilityChanged?(display)
     }
 
     @objc private func screenParametersChanged() {

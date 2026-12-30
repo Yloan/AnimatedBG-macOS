@@ -18,6 +18,10 @@ public protocol WallpaperRendering: AnyObject {
     var displays: [DisplayInfo] { get }
     /// Called after displays are connected, removed or rearranged.
     var onDisplaysChanged: (([DisplayInfo]) -> Void)? { get set }
+    /// Displays whose wallpaper is entirely hidden by opaque windows. A translucent window, or
+    /// any uncovered part, keeps the wallpaper visible.
+    var hiddenDisplays: Set<DisplayID> { get }
+    var onVisibilityChanged: ((DisplayID) -> Void)? { get set }
     /// Shows `content` on the display; `nil` removes the window and reveals the system wallpaper.
     /// Setting equal content again must not restart playback.
     func setContent(_ content: WallpaperContent?, for display: DisplayID)
@@ -64,12 +68,13 @@ public protocol SettingsStoring: AnyObject {
 }
 
 /// Implemented by PlaybackPolicy (`SystemPlaybackMonitor`, `init()`).
-/// Reports system-caused reasons only, never `.user`, and applies the pause options in `settings`.
+/// Reports the reasons that apply to every display, never `.user` nor `.covered`, and applies the
+/// pause options in `settings`.
 @MainActor
 public protocol PlaybackMonitoring: AnyObject {
-    /// Called with the display whose reasons changed.
-    var onChange: ((DisplayID, Set<PauseReason>) -> Void)? { get set }
-    func reasons(for display: DisplayID) -> Set<PauseReason>
+    /// Called when `reasons` changes.
+    var onChange: (() -> Void)? { get set }
+    var reasons: Set<PauseReason> { get }
     func update(settings: AppSettings)
     func start()
     func stop()

@@ -43,8 +43,8 @@ final class Fixtures: Sendable {
         return url
     }
 
-    /// A silent video at 10 frames per second.
-    func video(frames: Int) async throws -> URL {
+    /// A video at 10 frames per second; its optional audio track is silent.
+    func video(frames: Int, withAudio: Bool = false) async throws -> URL {
         let url = folder.appending(path: "\(UUID().uuidString).mp4")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -52,8 +52,16 @@ final class Fixtures: Sendable {
         ])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         writer.add(input)
+        let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1,
+        ])
+        if withAudio { writer.add(audio) }
         try #require(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
+        if withAudio {
+            audio.append(try silence(seconds: Double(frames) / 10))
+            audio.markAsFinished()
+        }
         for index in 0..<frames {
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &buffer)
@@ -70,6 +78,23 @@ final class Fixtures: Sendable {
         await writer.finishWriting()
         try #require(writer.status == .completed)
         return url
+    }
+
+    private func silence(seconds: Double) throws -> CMSampleBuffer {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let count = AVAudioFrameCount(seconds * 44_100)
+        let samples = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count))
+        samples.frameLength = count
+        var buffer: CMSampleBuffer?
+        CMAudioSampleBufferCreateWithPacketDescriptions(
+            allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil,
+            formatDescription: format.formatDescription, sampleCount: CMItemCount(count),
+            presentationTimeStamp: .zero, packetDescriptions: nil, sampleBufferOut: &buffer)
+        let result = try #require(buffer)
+        CMSampleBufferSetDataBufferFromAudioBufferList(
+            result, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0,
+            bufferList: samples.audioBufferList)
+        return result
     }
 }
 
