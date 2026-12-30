@@ -30,9 +30,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         } catch {
-            fatalError("Cannot open the library: \(error)")
+            // Going on with default data could overwrite the user's files.
+            Self.showFatalError(error)
+            exit(EXIT_FAILURE)
         }
         super.init()
+    }
+
+    private static func showFatalError(_ error: any Error) {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.activate()
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "AnimatedBG ne peut pas ouvrir sa bibliothèque"
+        alert.informativeText = error.localizedDescription
+        alert.addButton(withTitle: "Quitter")
+        alert.runModal()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
