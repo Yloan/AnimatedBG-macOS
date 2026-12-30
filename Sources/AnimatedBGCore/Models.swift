@@ -114,6 +114,6 @@ public enum PauseReason: String, Codable, Hashable, Sendable, CaseIterable {
     case lowPowerMode
     case displayAsleep
     case sessionLocked
-    /// The desktop of that display is hidden by a full-screen or maximised window.
+    /// Opaque windows hide the whole wallpaper of that display.
     case covered
 }

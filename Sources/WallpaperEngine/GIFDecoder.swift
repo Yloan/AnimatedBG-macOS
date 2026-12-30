@@ -1,3 +1,4 @@
+import AnimatedBGCore
 import Foundation
 import ImageIO
 
@@ -40,7 +41,7 @@ actor GIFDecoder {
     }
 
     private func decode(_ index: Int) -> Frame {
-        guard let source else { return Frame(image: nil, delay: Self.delay(gifProperties: nil)) }
+        guard let source else { return Frame(image: nil, delay: GIFTiming.delay(gifProperties: nil)) }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
         let size = CGSize(
             width: properties?[kCGImagePropertyPixelWidth] as? Double ?? 0,
@@ -52,7 +53,7 @@ actor GIFDecoder {
         ]
         return Frame(
             image: CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary),
-            delay: Self.delay(
+            delay: GIFTiming.delay(
                 gifProperties: properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]))
     }
 
@@ -63,14 +64,5 @@ actor GIFDecoder {
         }
         let scale = min(1, max(display.width / image.width, display.height / image.height))
         return max(1, Int((max(image.width, image.height) * scale).rounded(.up)))
-    }
-
-    /// Like browsers, treats delays under 0.02 s as unspecified and uses 0.1 s.
-    static func delay(gifProperties: [CFString: Any]?) -> TimeInterval {
-        let delay = gifProperties?[kCGImagePropertyGIFUnclampedDelayTime] as? Double
-            ?? gifProperties?[kCGImagePropertyGIFDelayTime] as? Double
-            ?? 0
-        // GIF delays are whole hundredths; the margin absorbs floating-point error.
-        return delay < 0.0199 ? 0.1 : delay
     }
 }

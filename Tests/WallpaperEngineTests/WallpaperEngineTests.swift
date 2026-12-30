@@ -10,7 +10,10 @@ import Testing
     let a = DisplayID(rawValue: "a")
     let b = DisplayID(rawValue: "b")
     var connected = [screen("a"), screen("b", x: 200)]
-    lazy var engine = DesktopWallpaperEngine(readScreens: { [unowned self] in connected }, showsWindows: false)
+    var occluded: Set<NSWindow> = []
+    lazy var engine = DesktopWallpaperEngine(
+        readScreens: { [unowned self] in connected }, showsWindows: false,
+        isOccluded: { [unowned self] in occluded.contains($0) })
 
     func changeScreens(_ screens: [Screen]) {
         connected = screens
@@ -29,6 +32,22 @@ import Testing
         #expect(window.ignoresMouseEvents && !window.canBecomeKey && !window.canBecomeMain)
         #expect(window.collectionBehavior.isSuperset(of: [.canJoinAllSpaces, .stationary]))
         #expect(engine.surfaces[a] == nil)
+    }
+
+    @Test func reportsTheDisplayWhoseVisibilityChanged() throws {
+        defer { engine.tearDown() }
+        engine.setContent(try gif(), for: a)
+        engine.setContent(try gif(), for: b)
+        var reports: [DisplayID] = []
+        engine.onVisibilityChanged = { reports.append($0) }
+        let window = try #require(engine.surfaces[b]?.window)
+        occluded = [window]
+        for object in [window, NSWindow()] {
+            NotificationCenter.default.post(
+                name: NSWindow.didChangeOcclusionStateNotification, object: object)
+        }
+        #expect(reports == [b])
+        #expect(engine.hiddenDisplays == [b])
     }
 
     @Test func equalContentDoesNotRestart() throws {
@@ -59,15 +78,14 @@ import Testing
         engine.setPaused(true, for: a)
         engine.setScaling(.fit)
         engine.setAudio(muted: false, volume: 0.25)
-        let video = content(try await fixtures.video(frames: 20), .video)
-        engine.setContent(video, for: a)
-        engine.setContent(video, for: b)
+        engine.setContent(content(try await fixtures.video(frames: 20), .video), for: a)
+        engine.setContent(content(try await fixtures.video(frames: 20), .video), for: b)
         let paused = try #require(engine.surfaces[a]?.player as? VideoPlayer)
         let playing = try #require(engine.surfaces[b]?.player as? VideoPlayer)
         #expect(paused.playerLayer.videoGravity == .resizeAspect)
-        #expect(playing.player.volume == 0.25)
-        #expect(await wait(seconds: 15) { playing.player.rate == 1 && paused.looper != nil })
-        #expect(paused.player.rate == 0)
+        #expect(playing.source.player.volume == 0.25)
+        #expect(await wait(seconds: 15) { playing.source.player.rate == 1 && paused.source.looper != nil })
+        #expect(paused.source.player.rate == 0)
 
         // The pause survives a content change.
         engine.setContent(try gif(), for: a)
@@ -81,17 +99,18 @@ import Testing
     @Test func onlyOneDisplayEmitsSound() async throws {
         defer { engine.tearDown() }
         engine.setAudio(muted: false, volume: 0.1)
-        let video = content(try await fixtures.video(frames: 5), .video)
-        engine.setContent(video, for: b)
+        engine.setContent(content(try await fixtures.video(frames: 5), .video), for: b)
         #expect(engine.audibleDisplay == b)
-        engine.setContent(video, for: a)
+        engine.setContent(content(try await fixtures.video(frames: 5), .video), for: a)
+        let main = try #require(engine.surfaces[a]?.player as? VideoPlayer).source.player
+        let other = try #require(engine.surfaces[b]?.player as? VideoPlayer).source.player
         #expect(engine.audibleDisplay == a)
-        #expect((engine.surfaces[b]?.player as? VideoPlayer)?.player.isMuted == true)
+        #expect(!main.isMuted && other.isMuted)
         engine.setPaused(true, for: a)
         #expect(engine.audibleDisplay == b)
-        #expect((engine.surfaces[b]?.player as? VideoPlayer)?.player.isMuted == false)
+        #expect(!other.isMuted)
         engine.setAudio(muted: true, volume: 0.1)
-        #expect((engine.surfaces[b]?.player as? VideoPlayer)?.player.isMuted == true)
+        #expect(other.isMuted)
     }
 
     @Test func followsScreenChanges() throws {

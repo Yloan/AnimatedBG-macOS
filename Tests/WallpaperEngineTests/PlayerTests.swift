@@ -6,12 +6,12 @@ import Testing
 @Suite struct GIFDecoderTests {
     @Test(arguments: [(0, 0.1), (0.01, 0.1), (0.02, 0.02), (0.05, 0.05), (1.5, 1.5)])
     func veryShortDelaysBecomeATenthOfASecond(raw: Double, expected: Double) {
-        #expect(GIFDecoder.delay(gifProperties: [kCGImagePropertyGIFUnclampedDelayTime: raw]) == expected)
-        #expect(GIFDecoder.delay(gifProperties: [kCGImagePropertyGIFDelayTime: raw]) == expected)
+        #expect(GIFTiming.delay(gifProperties: [kCGImagePropertyGIFUnclampedDelayTime: raw]) == expected)
+        #expect(GIFTiming.delay(gifProperties: [kCGImagePropertyGIFDelayTime: raw]) == expected)
     }
 
     @Test func missingDelayBecomesATenthOfASecond() {
-        #expect(GIFDecoder.delay(gifProperties: nil) == 0.1)
+        #expect(GIFTiming.delay(gifProperties: nil) == 0.1)
     }
 
     @Test func framesAreNeverLargerThanTheDisplayNeeds() {
@@ -103,9 +103,9 @@ import Testing
     @Test func loopsAndLetsTheDisplaySleep() async throws {
         let player = VideoPlayer(url: try await fixtures.video(frames: 5))
         defer { player.stop() }
-        #expect(!player.player.preventsDisplaySleepDuringVideoPlayback)
-        #expect(await wait(seconds: 15) { (player.looper?.loopCount ?? 0) >= 2 })
-        #expect(player.player.rate == 1)
+        #expect(!player.source.player.preventsDisplaySleepDuringVideoPlayback)
+        #expect(await wait(seconds: 15) { (player.source.looper?.loopCount ?? 0) >= 2 })
+        #expect(player.source.player.rate == 1)
     }
 
     @Test func pauseBeforeLoadingShowsAFrameAndKeepsThePosition() async throws {
@@ -116,14 +116,14 @@ import Testing
         player.setPaused(true)
         #expect(await wait(seconds: 15) { !loaded.isEmpty })
         #expect(loaded == [true])
-        #expect(player.player.rate == 0)
+        #expect(player.source.player.rate == 0)
 
         player.setPaused(false)
-        #expect(await wait(seconds: 15) { player.player.currentTime().seconds > 0.3 })
+        #expect(await wait(seconds: 15) { player.source.player.currentTime().seconds > 0.3 })
         player.setPaused(true)
-        let position = player.player.currentTime().seconds
+        let position = player.source.player.currentTime().seconds
         try await Task.sleep(for: .milliseconds(300))
-        #expect(abs(player.player.currentTime().seconds - position) < 0.1)
+        #expect(abs(player.source.player.currentTime().seconds - position) < 0.1)
     }
 
     @Test func reportsAnUnreadableFile() async throws {
@@ -132,6 +132,51 @@ import Testing
         player.onLoaded = { loaded.append($0) }
         #expect(await wait(seconds: 15) { !loaded.isEmpty })
         #expect(loaded == [false])
-        #expect(player.looper == nil)
+        #expect(player.source.looper == nil)
+    }
+
+    @Test func displaysShareOneDecoder() async throws {
+        let url = try await fixtures.video(frames: 50)
+        let first = VideoPlayer(url: url), second = VideoPlayer(url: url)
+        defer { first.stop(); second.stop() }
+        #expect(first.source === second.source)
+        let player = first.source.player
+        #expect(await wait(seconds: 15) { player.rate == 1 })
+        first.setPaused(true)
+        #expect(player.rate == 1)
+        second.setPaused(true)
+        #expect(player.rate == 0)
+
+        // A display that joins a paused video still gets an image.
+        let third = VideoPlayer(url: url)
+        third.setPaused(true)
+        var loaded: [Bool] = []
+        third.onLoaded = { loaded.append($0) }
+        #expect(await wait(seconds: 15) { loaded == [true] })
+        #expect(player.rate == 0)
+        third.stop()
+
+        second.setPaused(false)
+        first.stop()
+        #expect(player.rate == 1)
+        second.stop()
+        #expect(player.rate == 0 && player.items().isEmpty)
+        let next = VideoPlayer(url: url)
+        defer { next.stop() }
+        #expect(next.source !== first.source)
+    }
+
+    @Test func mutedVideoDoesNotUseTheAudioOutput() async throws {
+        let player = VideoPlayer(url: try await fixtures.video(frames: 20, withAudio: true))
+        defer { player.stop() }
+        func audioTracks() -> [Bool] {
+            (player.source.looper?.loopingPlayerItems ?? []).flatMap(\.tracks)
+                .filter { $0.assetTrack?.mediaType == .audio }.map(\.isEnabled)
+        }
+        #expect(await wait(seconds: 15) { !audioTracks().isEmpty && !audioTracks().contains(true) })
+        player.setAudio(muted: false, volume: 0)
+        #expect(!audioTracks().contains(false))
+        player.setAudio(muted: true, volume: 0)
+        #expect(!audioTracks().contains(true))
     }
 }
