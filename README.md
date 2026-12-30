@@ -19,6 +19,12 @@ L'app apparaît dans la barre des menus, pas dans le Dock. Pour utiliser le lanc
 scripts/test.sh
 ```
 
+## Consommation
+
+Une vidéo 1080p à 30 images par seconde ajoute environ 0,05 W à un MacBook Air M5, une vidéo 4K environ 0,25 W. Un grand GIF en ajoutait plus de 2 W : il est maintenant converti en vidéo à l'import. Détails et méthode : [docs/BENCHMARK.md](docs/BENCHMARK.md).
+
+L'animation s'arrête quand des fenêtres opaques cachent tout le fond, et continue dès qu'une partie reste visible.
+
 ## Organisation du code
 
 | Dossier | Rôle |
@@ -26,8 +32,9 @@ scripts/test.sh
 | `Sources/AnimatedBGCore` | Modèles, interfaces entre modules, état de l'app (`AppModel`) |
 | `Sources/WallpaperEngine` | Fenêtres derrière les icônes, lecture des vidéos et des GIF |
 | `Sources/WallpaperLibrary` | Import, miniatures, sauvegarde des réglages |
-| `Sources/PlaybackPolicy` | Pause sur batterie, en veille, écran verrouillé ou bureau masqué |
+| `Sources/PlaybackPolicy` | Pause sur batterie, en veille ou écran verrouillé |
 | `Sources/AppUI` | Menu, fenêtre bibliothèque, réglages |
+| `Sources/EnergyBenchmark` | Outil de mesure de la consommation, hors de l'app |
 | `Sources/AnimatedBG` | Point d'entrée, assemble les modules |
 
 Les données de l'app sont dans `~/Library/Application Support/AnimatedBG`.
