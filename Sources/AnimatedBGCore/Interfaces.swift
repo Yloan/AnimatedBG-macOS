@@ -36,12 +36,16 @@ public enum LibraryError: LocalizedError, Equatable, Sendable {
     case unsupportedFormat(String)
     case unreadableFile(String)
     case storage(String)
+    case lockScreenUnavailable
 
     public var errorDescription: String? {
         switch self {
         case .unsupportedFormat(let f): "Format non pris en charge : \(f)"
         case .unreadableFile(let f): "Fichier illisible : \(f)"
         case .storage(let m): "Erreur d'enregistrement : \(m)"
+        case .lockScreenUnavailable:
+            "L'écran de verrouillage animé demande macOS 26. Si votre Mac est à jour, ouvrez une fois "
+                + "Réglages Système > Fond d'écran, puis réessayez."
         }
     }
 }
@@ -78,4 +82,20 @@ public protocol PlaybackMonitoring: AnyObject {
     func update(settings: AppSettings)
     func start()
     func stop()
+}
+
+/// Implemented by WallpaperLibrary (`SystemLockScreen`, `init(rootURL: URL? = nil) throws`).
+/// Adds one video to the animated wallpapers of macOS, the only ones it plays on the lock screen.
+@MainActor
+public protocol LockScreenProviding: AnyObject {
+    var isInstalled: Bool { get }
+    /// The library wallpaper the installed video was made from, when known.
+    var wallpaperID: UUID? { get }
+    /// Whether the user chose the video in System Settings. Later videos take its place there.
+    var isSelected: Bool { get }
+    /// Takes up to a minute or so: the video is encoded again. Throws `LibraryError`.
+    func install(_ content: WallpaperContent) async throws
+    func remove() throws
+    /// Puts the video back if a macOS update dropped it from the list.
+    func repair() throws
 }

@@ -14,13 +14,13 @@ enum MediaInspector {
         }
     }
 
-    static func writeThumbnail(of url: URL, kind: WallpaperKind, to destination: URL) async throws {
+    static func writeThumbnail(of url: URL, kind: WallpaperKind, to destination: URL, type: UTType = .jpeg) async throws {
         let image = switch kind {
         case .gif: try gifThumbnail(url)
         case .video: try await videoThumbnail(url)
         }
         let data = NSMutableData()
-        guard let output = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+        guard let output = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)
         else { throw CocoaError(.fileWriteUnknown) }
         CGImageDestinationAddImage(output, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
         guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }

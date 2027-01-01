@@ -29,6 +29,7 @@ struct MenuContent: View {
         Divider()
 
         wallpaperMenu
+        LockScreenMenu(model: model, onStart: openLibrary)
         Toggle("Couper le son", isOn: model.binding(\.isMuted))
 
         Divider()

@@ -19,6 +19,12 @@ L'app apparaît dans la barre des menus, pas dans le Dock. Pour utiliser le lanc
 scripts/test.sh
 ```
 
+## Écran de verrouillage
+
+Sous macOS 26, le menu « Écran de verrouillage » ajoute une vidéo de la bibliothèque aux fonds animés de macOS. La première fois, il faut la choisir dans Réglages Système > Fond d'écran, section « AnimatedBG ». Les vidéos suivantes prennent sa place sans autre réglage.
+
+macOS n'offre pas de moyen officiel de le faire : l'app modifie la liste des fonds animés dans `~/Library/Application Support/com.apple.wallpaper`, après en avoir gardé une copie dans `LockScreenBackup`. « Retirer de l'écran de verrouillage » annule ces changements.
+
 ## Consommation
 
 Une vidéo 1080p à 30 images par seconde ajoute environ 0,05 W à un MacBook Air M5, une vidéo 4K environ 0,25 W. Un grand GIF en ajoutait plus de 2 W : il est maintenant converti en vidéo à l'import. Détails et méthode : [docs/BENCHMARK.md](docs/BENCHMARK.md).

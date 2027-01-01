@@ -50,6 +50,60 @@ import Testing
     func stop() {}
 }
 
+@MainActor final class FakeLockScreen: LockScreenProviding {
+    var isInstalled = false, isSelected = false
+    var wallpaperID: UUID?
+    var failure: LibraryError?
+    func install(_ content: WallpaperContent) async throws {
+        if let failure { throw failure }
+        isInstalled = true
+        wallpaperID = content.wallpaperID
+    }
+    func remove() throws { isInstalled = false; wallpaperID = nil }
+    func repair() throws {}
+}
+
+@MainActor @Suite struct LockScreenModelTests {
+    let screen = FakeLockScreen()
+    let wallpaper = Wallpaper(name: "a", kind: .video, fileName: "a.mp4")
+
+    func make() -> AppModel {
+        let model = AppModel(
+            engine: FakeEngine(), library: FakeLibrary(), store: FakeStore(), monitor: FakeMonitor(),
+            lockScreen: screen)
+        model.start()
+        return model
+    }
+
+    @Test func firstVideoMustBeChosenInSystemSettingsThenTheNextOnesAreReady() async {
+        let model = make()
+        await model.showOnLockScreen(wallpaper)
+        #expect(model.lockScreenWallpaperID == wallpaper.id && model.isLockScreenInstalled)
+        #expect(model.lockScreenNotice == .chooseInSystemSettings && !model.isPreparingLockScreen)
+        screen.isSelected = true
+        await model.showOnLockScreen(wallpaper)
+        #expect(model.lockScreenNotice == .ready)
+    }
+
+    @Test func videoInUseIsNotRemoved() async {
+        let model = make()
+        await model.showOnLockScreen(wallpaper)
+        screen.isSelected = true
+        model.removeFromLockScreen()
+        #expect(model.lockScreenNotice == .chooseAnotherFirst && screen.isInstalled)
+        screen.isSelected = false
+        model.removeFromLockScreen()
+        #expect(!model.isLockScreenInstalled && model.lockScreenWallpaperID == nil)
+    }
+
+    @Test func failureIsReported() async {
+        screen.failure = .lockScreenUnavailable
+        let model = make()
+        await model.showOnLockScreen(wallpaper)
+        #expect(model.errorMessage != nil && model.lockScreenNotice == nil && !model.isLockScreenInstalled)
+    }
+}
+
 @MainActor @Suite struct AppModelTests {
     let engine = FakeEngine(), library = FakeLibrary(), store = FakeStore(), monitor = FakeMonitor()
     let a = DisplayID(rawValue: "A"), b = DisplayID(rawValue: "B")

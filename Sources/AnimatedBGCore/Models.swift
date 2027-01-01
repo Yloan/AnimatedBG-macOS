@@ -117,3 +117,7 @@ public enum PauseReason: String, Codable, Hashable, Sendable, CaseIterable {
     /// Opaque windows hide the whole wallpaper of that display.
     case covered
 }
+
+public enum LockScreenNotice: Equatable, Sendable {
+    case ready, chooseInSystemSettings, chooseAnotherFirst
+}

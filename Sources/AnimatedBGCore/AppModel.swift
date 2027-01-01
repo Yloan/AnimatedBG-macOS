@@ -13,23 +13,31 @@ public final class AppModel {
     /// User-facing message; the UI shows it then calls `clearError()`.
     public private(set) var errorMessage: String?
     public private(set) var settings: AppSettings
+    public private(set) var isLockScreenInstalled = false
+    public private(set) var lockScreenWallpaperID: UUID?
+    public private(set) var isPreparingLockScreen = false
+    /// What the user has to know or do next; the UI shows it then calls `clearLockScreenNotice()`.
+    public private(set) var lockScreenNotice: LockScreenNotice?
 
     @ObservationIgnored private let engine: any WallpaperRendering
     @ObservationIgnored private let library: any WallpaperLibraryProviding
     @ObservationIgnored private let store: any SettingsStoring
     @ObservationIgnored private let monitor: any PlaybackMonitoring
+    @ObservationIgnored private let lockScreen: (any LockScreenProviding)?
     /// Applies the login item change; throws if macOS refuses it.
     @ObservationIgnored private let setLaunchAtLogin: (Bool) throws -> Void
 
     public init(
         engine: any WallpaperRendering, library: any WallpaperLibraryProviding,
         store: any SettingsStoring, monitor: any PlaybackMonitoring,
+        lockScreen: (any LockScreenProviding)? = nil,
         setLaunchAtLogin: @escaping (Bool) throws -> Void = { _ in }
     ) {
         self.engine = engine
         self.library = library
         self.store = store
         self.monitor = monitor
+        self.lockScreen = lockScreen
         self.setLaunchAtLogin = setLaunchAtLogin
         self.settings = store.load()
     }
@@ -53,6 +61,8 @@ public final class AppModel {
         monitor.update(settings: settings)
         monitor.start()
         applyAll()
+        if let lockScreen { attempt { try lockScreen.repair() } }
+        refreshLockScreen()
     }
 
     public func stop() {
@@ -121,6 +131,32 @@ public final class AppModel {
         applyAll()
     }
 
+    public func showOnLockScreen(_ wallpaper: Wallpaper) async {
+        guard let lockScreen, !isPreparingLockScreen else { return }
+        isPreparingLockScreen = true
+        defer { isPreparingLockScreen = false }
+        do {
+            try await lockScreen.install(content(for: wallpaper))
+            lockScreenNotice = lockScreen.isSelected ? .ready : .chooseInSystemSettings
+        } catch { errorMessage = error.localizedDescription }
+        refreshLockScreen()
+    }
+
+    public func removeFromLockScreen() {
+        guard let lockScreen, !isPreparingLockScreen else { return }
+        // Removing the video in use would leave a black lock screen.
+        if lockScreen.isSelected { return lockScreenNotice = .chooseAnotherFirst }
+        attempt { try lockScreen.remove() }
+        refreshLockScreen()
+    }
+
+    public func clearLockScreenNotice() { lockScreenNotice = nil }
+
+    private func refreshLockScreen() {
+        isLockScreenInstalled = lockScreen?.isInstalled ?? false
+        lockScreenWallpaperID = lockScreen?.wallpaperID
+    }
+
     public func clearError() { errorMessage = nil }
 
     // MARK: Queries
@@ -142,12 +178,13 @@ public final class AppModel {
 
     private func applyContent() {
         for display in displays {
-            let content = wallpaper(for: display.id).map {
-                WallpaperContent(wallpaperID: $0.id, url: library.fileURL(for: $0), kind: $0.kind)
-            }
-            engine.setContent(content, for: display.id)
+            engine.setContent(wallpaper(for: display.id).map(content), for: display.id)
             applyPause(display.id)
         }
+    }
+
+    private func content(for wallpaper: Wallpaper) -> WallpaperContent {
+        WallpaperContent(wallpaperID: wallpaper.id, url: library.fileURL(for: wallpaper), kind: wallpaper.kind)
     }
 
     private func applyPause(_ display: DisplayID) {

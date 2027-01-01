@@ -5,6 +5,7 @@ struct WallpaperTile: View {
     let wallpaper: Wallpaper
     let thumbnailURL: URL?
     let isSelected: Bool
+    let isOnLockScreen: Bool
     /// The tile that the keyboard acts on.
     let hasKeyboardFocus: Bool
 
@@ -14,7 +15,8 @@ struct WallpaperTile: View {
                 .aspectRatio(16 / 10, contentMode: .fit)
                 .clipShape(shape)
                 .overlay { shape.strokeBorder(.separator) }
-                .overlay(alignment: .topTrailing) { if isSelected { checkmark } }
+                .overlay(alignment: .topTrailing) { if isSelected { badge("checkmark.circle.fill") } }
+                .overlay(alignment: .topLeading) { if isOnLockScreen { badge("lock.circle.fill") } }
                 .padding(4)
                 .overlay {
                     if isSelected {
@@ -37,14 +39,14 @@ struct WallpaperTile: View {
         .help(wallpaper.name)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(wallpaper.name)
-        .accessibilityValue(wallpaper.kind == .gif ? "GIF" : "Vidéo")
+        .accessibilityValue((wallpaper.kind == .gif ? "GIF" : "Vidéo") + (isOnLockScreen ? ", sur l'écran de verrouillage" : ""))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 8) }
 
-    private var checkmark: some View {
-        Image(systemName: "checkmark.circle.fill")
+    private func badge(_ symbol: String) -> some View {
+        Image(systemName: symbol)
             .font(.title2)
             .symbolRenderingMode(.palette)
             .foregroundStyle(.white, Color.accentColor)

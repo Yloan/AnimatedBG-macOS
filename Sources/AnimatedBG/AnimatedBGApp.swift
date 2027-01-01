@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 library: try FileWallpaperLibrary(),
                 store: try FileSettingsStore(),
                 monitor: SystemPlaybackMonitor(),
+                lockScreen: try SystemLockScreen(),
                 setLaunchAtLogin: { enabled in
                     if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                 }

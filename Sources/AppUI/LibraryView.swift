@@ -17,7 +17,7 @@ struct LibraryView: View {
     var body: some View {
         content
             .frame(minWidth: 560, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 0) { if model.isImporting { importProgress } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { progress }
             .overlay { if isDropTargeted { dropHighlight } }
             .dropDestination(for: URL.self) { urls, _ in
                 guard !model.isImporting else { return false }
@@ -42,6 +42,7 @@ struct LibraryView: View {
             ) { _ in
                 Button("OK") {}
             } message: { Text($0) }
+            .lockScreenAlert(model)
             .errorAlert(model)
     }
 
@@ -71,6 +72,11 @@ struct LibraryView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            LockScreenMenu(model: model)
+                .labelStyle(.titleAndIcon)
+                .help("Vidéo affichée quand le Mac est verrouillé")
+        }
         ToolbarItemGroup(placement: .primaryAction) {
             if model.displays.count > 1 {
                 Picker("Appliquer à", selection: Binding { target } set: { chosenTarget = $0 }) {
@@ -91,10 +97,18 @@ struct LibraryView: View {
         }
     }
 
-    private var importProgress: some View {
+    @ViewBuilder private var progress: some View {
+        if model.isImporting {
+            progressBar("Import en cours…")
+        } else if model.isPreparingLockScreen {
+            progressBar("Préparation de la vidéo pour l'écran de verrouillage. Cela prend souvent moins d'une minute…")
+        }
+    }
+
+    private func progressBar(_ text: String) -> some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text("Import en cours…")
+            Text(text)
         }
         .padding(8)
         .frame(maxWidth: .infinity)

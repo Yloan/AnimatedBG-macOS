@@ -49,6 +49,7 @@ struct WallpaperGrid: View {
             wallpaper: wallpaper,
             thumbnailURL: model.thumbnailURL(for: wallpaper),
             isSelected: wallpaper.id == selectedID,
+            isOnLockScreen: wallpaper.id == model.lockScreenWallpaperID,
             hasKeyboardFocus: isFocused && wallpaper.id == cursorID
         )
         .onTapGesture {
@@ -58,7 +59,9 @@ struct WallpaperGrid: View {
         }
         .accessibilityAction { onApply(wallpaper) }
         .contextMenu {
-            Button("Appliquer") { onApply(wallpaper) }
+            Button("Mettre sur le bureau") { onApply(wallpaper) }
+            Button("Mettre sur l'écran de verrouillage") { Task { await model.showOnLockScreen(wallpaper) } }
+                .disabled(model.isPreparingLockScreen)
             Divider()
             Button("Renommer…") { onRename(wallpaper) }
             Button("Supprimer…", role: .destructive) { onDelete(wallpaper) }
