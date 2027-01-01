@@ -52,7 +52,7 @@ import Testing
 
 @MainActor final class FakePublisher: CurrentWallpaperPublishing {
     var published: [String?] = []
-    func publish(imageURL: URL?) throws { published.append(imageURL?.lastPathComponent) }
+    func publish(_ w: SharedWallpaper?) throws { published.append(w?.mediaURL.lastPathComponent) }
 }
 
 @MainActor @Suite struct AppModelTests {

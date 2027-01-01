@@ -68,11 +68,25 @@ public protocol SettingsStoring: AnyObject {
 }
 
 /// Implemented by WallpaperLibrary (`BackgroundsFolder`, `init(folderURL: URL? = nil)`).
-/// Shares a still image of the current wallpaper with other programs (Safari).
+/// Shares the current wallpaper with other programs (Safari).
 @MainActor
 public protocol CurrentWallpaperPublishing: AnyObject {
     /// `nil` when no wallpaper is shown. Throws `LibraryError`.
-    func publish(imageURL: URL?) throws
+    func publish(_ wallpaper: SharedWallpaper?) throws
+}
+
+public struct SharedWallpaper: Equatable, Sendable {
+    public let id: UUID
+    public let kind: WallpaperKind
+    public let mediaURL: URL
+    /// Still JPEG image.
+    public let imageURL: URL
+    public init(id: UUID, kind: WallpaperKind, mediaURL: URL, imageURL: URL) {
+        self.id = id
+        self.kind = kind
+        self.mediaURL = mediaURL
+        self.imageURL = imageURL
+    }
 }
 
 /// Implemented by PlaybackPolicy (`SystemPlaybackMonitor`, `init()`).

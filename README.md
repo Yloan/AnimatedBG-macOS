@@ -21,10 +21,10 @@ scripts/test.sh
 
 ## Synchronisation avec Safari
 
-À chaque changement de fond, l'app enregistre une image fixe du fond de l'écran principal dans `~/Documents/backgrounds` :
+À chaque changement de fond, l'app enregistre le fond de l'écran principal dans `~/Documents/backgrounds` :
 
-- `fond-actuel.jpg` : l'image ;
-- `Fond AnimatedBG.user.js` : la même image, lisible par l'extension Userscripts dans Safari.
+- `fond-actuel.jpg` : une image fixe ;
+- `Fond AnimatedBG.user.js` : cette image et une petite version animée (12 premières secondes), lisibles par l'extension Userscripts dans Safari.
 
 [Safari translucide](https://github.com/Yloan/extention-transparency-browser) l'affiche ensuite derrière les sites. macOS demande une fois l'accès au dossier Documents.
 
