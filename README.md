@@ -19,6 +19,15 @@ L'app apparaît dans la barre des menus, pas dans le Dock. Pour utiliser le lanc
 scripts/test.sh
 ```
 
+## Synchronisation avec Safari
+
+À chaque changement de fond, l'app enregistre une image fixe du fond de l'écran principal dans `~/Documents/backgrounds` :
+
+- `fond-actuel.jpg` : l'image ;
+- `Fond AnimatedBG.user.js` : la même image, lisible par l'extension Userscripts dans Safari.
+
+[Safari translucide](https://github.com/Yloan/extention-transparency-browser) l'affiche ensuite derrière les sites. macOS demande une fois l'accès au dossier Documents.
+
 ## Consommation
 
 Une vidéo 1080p à 30 images par seconde ajoute environ 0,05 W à un MacBook Air M5, une vidéo 4K environ 0,25 W. Un grand GIF en ajoutait plus de 2 W : il est maintenant converti en vidéo à l'import. Détails et méthode : [docs/BENCHMARK.md](docs/BENCHMARK.md).

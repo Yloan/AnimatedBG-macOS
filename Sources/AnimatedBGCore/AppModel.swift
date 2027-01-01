@@ -18,18 +18,23 @@ public final class AppModel {
     @ObservationIgnored private let library: any WallpaperLibraryProviding
     @ObservationIgnored private let store: any SettingsStoring
     @ObservationIgnored private let monitor: any PlaybackMonitoring
+    @ObservationIgnored private let publisher: (any CurrentWallpaperPublishing)?
+    /// Last image given to `publisher`, so that it only works when the wallpaper changes.
+    @ObservationIgnored private var publishedImage: URL??
     /// Applies the login item change; throws if macOS refuses it.
     @ObservationIgnored private let setLaunchAtLogin: (Bool) throws -> Void
 
     public init(
         engine: any WallpaperRendering, library: any WallpaperLibraryProviding,
         store: any SettingsStoring, monitor: any PlaybackMonitoring,
+        publisher: (any CurrentWallpaperPublishing)? = nil,
         setLaunchAtLogin: @escaping (Bool) throws -> Void = { _ in }
     ) {
         self.engine = engine
         self.library = library
         self.store = store
         self.monitor = monitor
+        self.publisher = publisher
         self.setLaunchAtLogin = setLaunchAtLogin
         self.settings = store.load()
     }
@@ -148,6 +153,16 @@ public final class AppModel {
             engine.setContent(content, for: display.id)
             applyPause(display.id)
         }
+        publishCurrentWallpaper()
+    }
+
+    /// Only the first display's wallpaper is shared.
+    private func publishCurrentWallpaper() {
+        guard let publisher, let display = displays.first else { return }
+        let image = wallpaper(for: display.id).flatMap { library.thumbnailURL(for: $0) }
+        guard publishedImage != .some(image) else { return }
+        publishedImage = .some(image)
+        attempt { try publisher.publish(imageURL: image) }
     }
 
     private func applyPause(_ display: DisplayID) {

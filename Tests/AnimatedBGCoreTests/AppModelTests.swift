@@ -33,7 +33,7 @@ import Testing
     func remove(id: UUID) throws { wallpapers.removeAll { $0.id == id }; onChange?(wallpapers) }
     func rename(id: UUID, to name: String) throws {}
     func fileURL(for w: Wallpaper) -> URL { URL(fileURLWithPath: "/lib/\(w.fileName)") }
-    func thumbnailURL(for w: Wallpaper) -> URL? { nil }
+    func thumbnailURL(for w: Wallpaper) -> URL? { URL(fileURLWithPath: "/thumbs/\(w.fileName)") }
 }
 
 @MainActor final class FakeStore: SettingsStoring {
@@ -50,11 +50,17 @@ import Testing
     func stop() {}
 }
 
+@MainActor final class FakePublisher: CurrentWallpaperPublishing {
+    var published: [String?] = []
+    func publish(imageURL: URL?) throws { published.append(imageURL?.lastPathComponent) }
+}
+
 @MainActor @Suite struct AppModelTests {
     let engine = FakeEngine(), library = FakeLibrary(), store = FakeStore(), monitor = FakeMonitor()
+    let publisher = FakePublisher()
     let a = DisplayID(rawValue: "A"), b = DisplayID(rawValue: "B")
     func make() -> AppModel {
-        let m = AppModel(engine: engine, library: library, store: store, monitor: monitor)
+        let m = AppModel(engine: engine, library: library, store: store, monitor: monitor, publisher: publisher)
         m.start()
         return m
     }
@@ -65,6 +71,18 @@ import Testing
         #expect(engine.content[a]?.url.lastPathComponent == "one.mp4")
         #expect(engine.content[b]?.url.lastPathComponent == "one.mp4")
         #expect(store.saved.defaultWallpaperID == engine.content[a]?.wallpaperID)
+    }
+
+    @Test func publishesFirstDisplayWallpaperOnlyWhenItChanges() async throws {
+        let m = make()
+        await m.importFiles([URL(fileURLWithPath: "/x/one.mp4"), URL(fileURLWithPath: "/x/two.mp4")])
+        let two = try #require(m.wallpapers.first { $0.name == "two.mp4" })
+        m.select(two.id, for: b)
+        m.togglePause()
+        #expect(publisher.published == [nil, "one.mp4"])
+        m.select(two.id)
+        m.select(nil)
+        #expect(publisher.published == [nil, "one.mp4", "two.mp4", nil])
     }
 
     @Test func failedImportReportsError() async {

@@ -67,6 +67,14 @@ public protocol SettingsStoring: AnyObject {
     func save(_ settings: AppSettings) throws
 }
 
+/// Implemented by WallpaperLibrary (`BackgroundsFolder`, `init(folderURL: URL? = nil)`).
+/// Shares a still image of the current wallpaper with other programs (Safari).
+@MainActor
+public protocol CurrentWallpaperPublishing: AnyObject {
+    /// `nil` when no wallpaper is shown. Throws `LibraryError`.
+    func publish(imageURL: URL?) throws
+}
+
 /// Implemented by PlaybackPolicy (`SystemPlaybackMonitor`, `init()`).
 /// Reports the reasons that apply to every display, never `.user` nor `.covered`, and applies the
 /// pause options in `settings`.
