@@ -81,11 +81,15 @@ public struct SharedWallpaper: Equatable, Sendable {
     public let mediaURL: URL
     /// Still JPEG image.
     public let imageURL: URL
-    public init(id: UUID, kind: WallpaperKind, mediaURL: URL, imageURL: URL) {
+    /// Stopped by the user or to save energy. A hidden desktop does not count: other programs
+    /// may still show the wallpaper.
+    public let isPaused: Bool
+    public init(id: UUID, kind: WallpaperKind, mediaURL: URL, imageURL: URL, isPaused: Bool = false) {
         self.id = id
         self.kind = kind
         self.mediaURL = mediaURL
         self.imageURL = imageURL
+        self.isPaused = isPaused
     }
 }
 

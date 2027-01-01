@@ -7,17 +7,17 @@ import UniformTypeIdentifiers
 /// cross-fades them, so a low size and frame rate are enough.
 struct AnimationSheet: Sendable {
     static let columns = 8
-    static let maxFrames = 72
-    static let framesPerSecond = 6.0
-    /// Longer wallpapers are cut; the cross-fade hides the jump back to the start.
-    static let maxDuration = 12.0
+    /// Keeps the image light: wallpapers over 30 s get fewer frames per second.
+    static let maxFrames = 240
+    static let framesPerSecond = 8.0
     static let longestSide = 192.0
 
     let jpeg: Data
     let count: Int
     let frameWidth: Int
     let frameHeight: Int
-    let framesPerSecond: Double
+    /// Length of the whole loop. The first frame is at 0, the others follow at regular intervals.
+    let duration: Double
 
     /// Returns nil if the wallpaper does not move.
     static func make(of url: URL, kind: WallpaperKind) async throws -> AnimationSheet? {
@@ -30,14 +30,16 @@ struct AnimationSheet: Sendable {
     /// Times to show, in seconds.
     static func sampleTimes(duration: Double) -> [Double] {
         guard duration.isFinite, duration >= 0.3 else { return [] }
-        let covered = min(duration, maxDuration)
-        let count = min(maxFrames, max(2, Int((covered * framesPerSecond).rounded())))
-        return (0..<count).map { Double($0) * covered / Double(count) }
+        let count = Int(min(Double(maxFrames), max(2, (duration * framesPerSecond).rounded())))
+        return (0..<count).map { Double($0) * duration / Double(count) }
     }
 
     private static func fromVideo(_ url: URL) async throws -> AnimationSheet? {
         let asset = AVURLAsset(url: url)
-        let times = sampleTimes(duration: try await asset.load(.duration).seconds)
+        // The same range as the one played on the desktop.
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+        let range = try await track.load(.timeRange)
+        let times = sampleTimes(duration: range.duration.seconds)
         guard times.count > 1 else { return nil }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
@@ -50,24 +52,20 @@ struct AnimationSheet: Sendable {
         var canvas: Canvas?
         for (index, time) in times.enumerated() {
             try Task.checkCancellation()
-            let image = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image
+            let image = try await generator.image(
+                at: range.start + CMTime(seconds: time, preferredTimescale: 600)).image
             if canvas == nil { canvas = try Canvas(first: image, count: times.count) }
             canvas?.draw(image, at: index)
         }
-        return try canvas?.sheet(framesPerSecond: 1 / times[1])
+        return try canvas?.sheet(duration: range.duration.seconds)
     }
 
     private static func fromGIF(_ url: URL) throws -> AnimationSheet? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 1
         else { return nil }
-        // End time of each frame.
-        var ends: [Double] = []
-        for index in 0..<CGImageSourceGetCount(source) {
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
-            let delay = GIFTiming.delay(gifProperties: properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any])
-            ends.append((ends.last ?? 0) + delay)
-        }
-        let times = sampleTimes(duration: ends.last ?? 0)
+        let ends = GIFTiming.frameEnds(of: source)
+        let duration = ends.last ?? 0
+        let times = sampleTimes(duration: duration)
         guard times.count > 1 else { return nil }
         var canvas: Canvas?
         for (index, time) in times.enumerated() {
@@ -78,7 +76,7 @@ struct AnimationSheet: Sendable {
             if canvas == nil { canvas = try Canvas(first: image, count: times.count) }
             canvas?.draw(image, at: index)
         }
-        return try canvas?.sheet(framesPerSecond: 1 / times[1])
+        return try canvas?.sheet(duration: duration)
     }
 
     private struct Canvas {
@@ -108,7 +106,7 @@ struct AnimationSheet: Sendable {
                 x: index % columns * width, y: (rows - 1 - index / columns) * height, width: width, height: height))
         }
 
-        func sheet(framesPerSecond: Double) throws -> AnimationSheet {
+        func sheet(duration: Double) throws -> AnimationSheet {
             let data = NSMutableData()
             guard let image = context.makeImage(),
                   let output = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
@@ -116,7 +114,7 @@ struct AnimationSheet: Sendable {
             CGImageDestinationAddImage(output, image, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
             guard CGImageDestinationFinalize(output) else { throw CocoaError(.fileWriteUnknown) }
             return AnimationSheet(
-                jpeg: data as Data, count: count, frameWidth: width, frameHeight: height, framesPerSecond: framesPerSecond)
+                jpeg: data as Data, count: count, frameWidth: width, frameHeight: height, duration: duration)
         }
     }
 }

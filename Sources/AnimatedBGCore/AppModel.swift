@@ -153,16 +153,17 @@ public final class AppModel {
             engine.setContent(content, for: display.id)
             applyPause(display.id)
         }
-        publishCurrentWallpaper()
     }
 
     /// Only the first display's wallpaper is shared.
     private func publishCurrentWallpaper() {
         guard let publisher, let display = displays.first else { return }
+        let reasons = pauseReasons[display.id] ?? []
         let shared = wallpaper(for: display.id).flatMap { wallpaper in
             library.thumbnailURL(for: wallpaper).map {
                 SharedWallpaper(
-                    id: wallpaper.id, kind: wallpaper.kind, mediaURL: library.fileURL(for: wallpaper), imageURL: $0)
+                    id: wallpaper.id, kind: wallpaper.kind, mediaURL: library.fileURL(for: wallpaper), imageURL: $0,
+                    isPaused: !reasons.isDisjoint(with: [.user, .battery, .lowPowerMode]))
             }
         }
         guard published != .some(shared) else { return }
@@ -176,6 +177,7 @@ public final class AppModel {
         if settings.isPausedByUser { reasons.insert(.user) }
         if pauseReasons[display] != reasons { pauseReasons[display] = reasons }
         engine.setPaused(!reasons.isEmpty, for: display)
+        if display == displays.first?.id { publishCurrentWallpaper() }
     }
 
     private func attempt(_ work: () throws -> Void) {

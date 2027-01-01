@@ -24,9 +24,11 @@ scripts/test.sh
 À chaque changement de fond, l'app enregistre le fond de l'écran principal dans `~/Documents/backgrounds` :
 
 - `fond-actuel.jpg` : une image fixe ;
-- `Fond AnimatedBG.user.js` : cette image et une petite version animée (12 premières secondes), lisibles par l'extension Userscripts dans Safari.
+- `Fond AnimatedBG.user.js` : cette image et une petite version animée, lisibles par l'extension Userscripts dans Safari.
 
 [Safari translucide](https://github.com/Yloan/extention-transparency-browser) l'affiche ensuite derrière les sites. macOS demande une fois l'accès au dossier Documents.
+
+Le bureau et Safari montrent le même moment de la boucle : chacun se cale sur l'heure du Mac (`WallpaperClock`). Après une pause, l'animation reprend donc là où l'heure la place, pas là où elle s'était arrêtée.
 
 ## Consommation
 

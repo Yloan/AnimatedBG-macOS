@@ -19,6 +19,7 @@ actor GIFDecoder {
     private lazy var source = CGImageSourceCreateWithURL(
         url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
     private(set) lazy var frameCount = source.map(CGImageSourceGetCount) ?? 0
+    private(set) lazy var frameEnds = source.map(GIFTiming.frameEnds) ?? []
 
     init(url: URL, pixelSize: CGSize) {
         self.url = url

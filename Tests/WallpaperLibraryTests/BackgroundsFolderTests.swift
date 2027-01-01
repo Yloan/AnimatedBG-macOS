@@ -57,23 +57,33 @@ struct BackgroundsFolderTests {
         await folder.waitForAnimation()
         let first = try script()
         #expect(first.contains("\nglobalThis.safariTranslucideAnimation = { columns: 8, count: "))
+        #expect(first.contains("\nglobalThis.safariTranslucidePause = null;\n"))
         // After a restart of the app, nothing is made again.
         let restarted = BackgroundsFolder(folderURL: sandbox.root)
+        try restarted.publish(wallpaper)
+        #expect(try script() == first)
+
+        try restarted.publish(SharedWallpaper(
+            id: wallpaper.id, kind: kind, mediaURL: media, imageURL: image, isPaused: true))
+        let paused = try script()
+        #expect(!paused.contains("safariTranslucidePause = null"))
+        #expect(paused.contains("\nglobalThis.safariTranslucideAnimation = { columns: 8, count: "))
         try restarted.publish(wallpaper)
         #expect(try script() == first)
     }
 
     @Test func sheetHoldsEveryFrame() async throws {
         let sheet = try #require(try await AnimationSheet.make(of: sandbox.makeVideo(), kind: .video))
-        #expect(sheet.count == 6 && sheet.frameWidth == 192 && sheet.frameHeight == 144)
-        #expect(abs(sheet.framesPerSecond - 6) < 0.5)
+        #expect(sheet.count == 8 && sheet.frameWidth == 192 && sheet.frameHeight == 144)
+        #expect(abs(sheet.duration - 1) < 0.15)
         #expect(try pixelSize(of: sandbox.write(sheet.jpeg, "sheet.jpg")) == CGSize(width: 192 * 8, height: 144))
         #expect(try await AnimationSheet.make(of: sandbox.makeGIF(frames: 1), kind: .gif) == nil)
     }
 
-    @Test func longWallpapersAreCut() {
-        #expect(AnimationSheet.sampleTimes(duration: 60).count == 72)
-        #expect(AnimationSheet.sampleTimes(duration: 60).last! < 12)
+    @Test func framesCoverTheWholeLoop() {
+        #expect(AnimationSheet.sampleTimes(duration: 10).count == 80)
+        #expect(AnimationSheet.sampleTimes(duration: 120).count == 240)
+        #expect(AnimationSheet.sampleTimes(duration: 120).last! == 119.5)
         #expect(AnimationSheet.sampleTimes(duration: 0.1).isEmpty)
         #expect(AnimationSheet.sampleTimes(duration: .nan).isEmpty)
     }

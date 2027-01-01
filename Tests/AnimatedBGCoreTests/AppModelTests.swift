@@ -52,7 +52,7 @@ import Testing
 
 @MainActor final class FakePublisher: CurrentWallpaperPublishing {
     var published: [String?] = []
-    func publish(_ w: SharedWallpaper?) throws { published.append(w?.mediaURL.lastPathComponent) }
+    func publish(_ w: SharedWallpaper?) throws { published.append(w.map { $0.mediaURL.lastPathComponent + ($0.isPaused ? " paused" : "") }) }
 }
 
 @MainActor @Suite struct AppModelTests {
@@ -78,11 +78,15 @@ import Testing
         await m.importFiles([URL(fileURLWithPath: "/x/one.mp4"), URL(fileURLWithPath: "/x/two.mp4")])
         let two = try #require(m.wallpapers.first { $0.name == "two.mp4" })
         m.select(two.id, for: b)
-        m.togglePause()
+        engine.setHidden(true, a)
         #expect(publisher.published == [nil, "one.mp4"])
+        m.togglePause()
+        m.togglePause()
+        #expect(publisher.published == [nil, "one.mp4", "one.mp4 paused", "one.mp4"])
+        publisher.published = []
         m.select(two.id)
         m.select(nil)
-        #expect(publisher.published == [nil, "one.mp4", "two.mp4", nil])
+        #expect(publisher.published == ["two.mp4", nil])
     }
 
     @Test func failedImportReportsError() async {

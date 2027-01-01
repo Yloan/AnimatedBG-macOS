@@ -1,7 +1,8 @@
+import AnimatedBGCore
 import AVFoundation
 
 /// A looping video shared by all the displays that show the same file, so that it is decoded once.
-/// It plays as long as one of them needs it.
+/// It plays as long as one of them needs it, in step with `WallpaperClock`.
 @MainActor
 final class VideoSource {
     struct Demand {
@@ -26,6 +27,10 @@ final class VideoSource {
     private let url: URL
     private var demands: [ObjectIdentifier: Demand] = [:]
     private var loading: Task<Void, Never>?
+    private var range: CMTimeRange?
+    private var syncing: Task<Void, Never>?
+    /// A seek is only tried once: if it lands beside the target, the speed makes up for the rest.
+    private var hasSought = false
     private var looperObservation: NSKeyValueObservation?
     private var trackObservations: [NSKeyValueObservation] = []
 
@@ -68,7 +73,70 @@ final class VideoSource {
         if let audible { player.volume = Float(audible.volume) }
         applyAudioTracks()
         guard looper != nil else { return }
-        if demands.values.contains(where: \.isPlaying) { player.play() } else { player.pause() }
+        let shouldPlay = demands.values.contains(where: \.isPlaying)
+        if shouldPlay, syncing == nil {
+            player.play()
+            startSyncing()
+        } else if !shouldPlay, syncing != nil {
+            stopSyncing()
+            player.pause()
+            player.currentItem?.cancelPendingSeeks()
+        }
+    }
+
+    // MARK: Following the clock
+
+    private func startSyncing() {
+        hasSought = false
+        syncing = Task { [weak self] in
+            while !Task.isCancelled, let delay = self?.followClock() {
+                try? await Task.sleep(for: .seconds(delay), tolerance: .seconds(delay / 10))
+            }
+        }
+    }
+
+    private func stopSyncing() {
+        syncing?.cancel()
+        syncing = nil
+    }
+
+    /// How late the video is, in seconds; negative when it is early.
+    var delay: Double? {
+        guard let range, player.currentItem?.status == .readyToPlay, player.currentTime().isNumeric else { return nil }
+        let duration = range.duration.seconds
+        return WallpaperClock.offset(
+            from: (player.currentTime() - range.start).seconds,
+            to: WallpaperClock.position(duration: duration), duration: duration)
+    }
+
+    /// Corrects the position and returns the time to wait before the next check.
+    private func followClock() -> Double {
+        guard player.timeControlStatus == .playing, let delay else { return 0.1 }
+        if abs(delay) > 0.5, !hasSought {
+            seekToClock()
+            return 0.5
+        }
+        guard abs(delay) > 0.03 else {
+            hasSought = false
+            if player.rate != 1 { player.rate = 1 }
+            return 15
+        }
+        // At most 10 % faster or slower, which cannot be noticed.
+        let change = min(max(delay / 2, -0.1), 0.1)
+        player.rate = Float(1 + change)
+        return min(delay / change, 5)
+    }
+
+    private func seekToClock() {
+        guard let range, range.duration.seconds > 1 else { return }
+        hasSought = true
+        // The usual duration of a seek, when playing.
+        let lead = player.rate == 0 ? 0 : 0.15
+        let position = WallpaperClock.position(
+            duration: range.duration.seconds, at: WallpaperClock.now + lead)
+        player.seek(
+            to: range.start + CMTime(seconds: position, preferredTimescale: 600),
+            toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     /// A muted player still keeps the audio output running, which costs energy and prevents the
@@ -99,13 +167,16 @@ final class VideoSource {
         let looper = AVPlayerLooper(
             player: player, templateItem: AVPlayerItem(asset: asset), timeRange: range)
         self.looper = looper
+        self.range = range
         // KVO may report from any thread.
         looperObservation = looper.observe(\.status, options: .initial) { [weak self] looper, _ in
             let status = looper.status
             Task { @MainActor in
                 switch status {
                 case .failed: self?.fail()
-                case .ready: self?.observeTracks()
+                case .ready:
+                    self?.observeTracks()
+                    self?.seekToClock()
                 default: break
                 }
             }
@@ -134,6 +205,7 @@ final class VideoSource {
         // A new request for this file must not get a stopped source.
         if Self.active[url]?.source === self { Self.active[url] = nil }
         loading?.cancel()
+        stopSyncing()
         looperObservation = nil
         trackObservations = []
         looper?.disableLooping()

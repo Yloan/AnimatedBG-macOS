@@ -12,6 +12,10 @@ public final class BackgroundsFolder: CurrentWallpaperPublishing {
 
     private let folder: URL
     private var animationTask: Task<Void, Never>?
+    /// Wallpaper whose animation is being made.
+    private var pendingID: UUID?
+    /// When the wallpaper stopped; the desktop is frozen on that moment of the loop.
+    private var pausedAt: Double?
 
     public init(folderURL: URL? = nil) {
         folder = folderURL ?? URL.documentsDirectory.appending(component: "backgrounds", directoryHint: .isDirectory)
@@ -19,9 +23,16 @@ public final class BackgroundsFolder: CurrentWallpaperPublishing {
 
     /// Writes the still image at once. The animation takes a few seconds and follows.
     public func publish(_ wallpaper: SharedWallpaper?) throws {
+        pausedAt = wallpaper?.isPaused == true ? WallpaperClock.now : nil
+        // Only the pause changed: it is written with the animation.
+        if let pendingID, pendingID == wallpaper?.id { return }
         animationTask?.cancel()
         animationTask = nil
-        if let wallpaper, isComplete(for: wallpaper) { return }
+        pendingID = nil
+        if let wallpaper, let rest = finishedScript(for: wallpaper.id) {
+            try Storage.wrappingErrors { try write(Self.header + Self.marker(wallpaper.id) + pauseLine + rest) }
+            return
+        }
         let image = try Storage.wrappingErrors {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let image = try wallpaper.map { try Data(contentsOf: $0.imageURL) }
@@ -32,16 +43,19 @@ public final class BackgroundsFolder: CurrentWallpaperPublishing {
                 try FileManager.default.removeItem(at: imageCopy)
             }
             // Never removed: Userscripts would forget it until its menu is opened again.
-            try write(Self.script(image: image))
+            try write(Self.header + Self.stillLine(image))
             return image
         }
         guard let wallpaper, let image else { return }
+        pendingID = wallpaper.id
         animationTask = Task { [weak self] in
             // Best effort: without it, Safari shows the still image.
-            guard let sheet = try? await AnimationSheet.make(of: wallpaper.mediaURL, kind: wallpaper.kind),
-                  !Task.isCancelled
-            else { return }
-            try? self?.write(Self.script(image: image, animation: sheet, id: wallpaper.id))
+            let sheet = try? await AnimationSheet.make(of: wallpaper.mediaURL, kind: wallpaper.kind)
+            guard let self, !Task.isCancelled else { return }
+            pendingID = nil
+            guard let sheet else { return }
+            try? write(Self.header + Self.marker(wallpaper.id) + pauseLine
+                + Self.stillLine(image) + Self.animationLine(sheet))
         }
     }
 
@@ -53,16 +67,21 @@ public final class BackgroundsFolder: CurrentWallpaperPublishing {
         try Data(script.utf8).write(to: scriptURL, options: .atomic)
     }
 
-    /// Avoids making the animation again each time the app starts.
-    private func isComplete(for wallpaper: SharedWallpaper) -> Bool {
+    /// What follows the pause line when the animation of this wallpaper is already in the script.
+    /// Avoids making it again when the app starts or pauses.
+    private func finishedScript(for id: UUID) -> Substring? {
+        let start = Self.header + Self.marker(id)
         guard FileManager.default.fileExists(atPath: folder.appending(component: Self.imageName).path),
-              let script = try? String(contentsOf: scriptURL, encoding: .utf8)
-        else { return false }
-        return script.hasPrefix(Self.header + Self.marker(wallpaper.id))
+              let script = try? String(contentsOf: scriptURL, encoding: .utf8), script.hasPrefix(start)
+        else { return nil }
+        let body = script.dropFirst(start.count)
+        return body.firstIndex(of: "\n").map { body[body.index(after: $0)...] }
     }
 
-    /// Change the number when the format of the animation changes.
-    private static func marker(_ id: UUID) -> String { "// animation 1 \(id.uuidString)\n" }
+    /// Change the number when the format of the script changes.
+    private static func marker(_ id: UUID) -> String { "// animation 2 \(id.uuidString)\n" }
+
+    private var pauseLine: String { "globalThis.safariTranslucidePause = \(pausedAt.map { "\($0)" } ?? "null");\n" }
 
     /// Must stay the same: Userscripts only reads it again when its menu is opened.
     private static let header = """
@@ -80,18 +99,16 @@ public final class BackgroundsFolder: CurrentWallpaperPublishing {
 
     private static func dataURL(_ jpeg: Data) -> String { "data:image/jpeg;base64,\(jpeg.base64EncodedString())" }
 
-    private static func script(image: Data?, animation: AnimationSheet? = nil, id: UUID? = nil) -> String {
-        var script = header
-        if let id { script += marker(id) }
-        script += "globalThis.safariTranslucideFond = \"\(image.map(dataURL) ?? "")\";\n"
-        if let animation {
-            script += """
-                globalThis.safariTranslucideAnimation = { columns: \(AnimationSheet.columns), count: \(animation.count), \
-                width: \(animation.frameWidth), height: \(animation.frameHeight), fps: \(animation.framesPerSecond), \
-                src: "\(dataURL(animation.jpeg))" };
+    private static func stillLine(_ image: Data?) -> String {
+        "globalThis.safariTranslucideFond = \"\(image.map(dataURL) ?? "")\";\n"
+    }
 
-                """
-        }
-        return script
+    private static func animationLine(_ sheet: AnimationSheet) -> String {
+        """
+        globalThis.safariTranslucideAnimation = { columns: \(AnimationSheet.columns), count: \(sheet.count), \
+        width: \(sheet.frameWidth), height: \(sheet.frameHeight), duration: \(sheet.duration), \
+        src: "\(dataURL(sheet.jpeg))" };
+
+        """
     }
 }
