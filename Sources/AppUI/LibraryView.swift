@@ -102,6 +102,8 @@ struct LibraryView: View {
             progressBar("Import en cours…")
         } else if model.isPreparingLockScreen {
             progressBar("Préparation de la vidéo pour l'écran de verrouillage. Cela prend souvent moins d'une minute…")
+        } else if model.isReducingVideos {
+            progressBar("Vérification des vidéos plus grandes que l'écran…")
         }
     }
 

@@ -8,9 +8,9 @@ enum LockScreenVideo {
     /// Short videos are repeated up to this length, long ones are cut at `longest`.
     static let shortest = 120.0
     static let longest = 300.0
-    private static let longestSide = 2560.0
 
     static func write(_ source: URL, to destination: URL, shortest: Double = shortest) async throws {
+        let longestSide = Double(PanelSize.longestSide)
         let asset = AVURLAsset(url: source)
         guard let track = try await asset.loadTracks(withMediaType: .video).first
         else { throw CocoaError(.fileReadCorruptFile) }

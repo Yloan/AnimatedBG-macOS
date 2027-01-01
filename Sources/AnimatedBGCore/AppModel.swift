@@ -10,6 +10,7 @@ public final class AppModel {
     public private(set) var displays: [DisplayInfo] = []
     public private(set) var pauseReasons: [DisplayID: Set<PauseReason>] = [:]
     public private(set) var isImporting = false
+    public private(set) var isReducingVideos = false
     /// User-facing message; the UI shows it then calls `clearError()`.
     public private(set) var errorMessage: String?
     public private(set) var settings: AppSettings
@@ -63,6 +64,7 @@ public final class AppModel {
         applyAll()
         if let lockScreen { attempt { try lockScreen.repair() } }
         refreshLockScreen()
+        reduceLargeVideos()
     }
 
     public func stop() {
@@ -86,6 +88,16 @@ public final class AppModel {
             }
         }
         if !failures.isEmpty { errorMessage = failures.joined(separator: "\n") }
+        reduceLargeVideos()
+    }
+
+    private func reduceLargeVideos() {
+        guard !isReducingVideos else { return }
+        isReducingVideos = true
+        Task {
+            await library.reduceLargeVideos()
+            isReducingVideos = false
+        }
     }
 
     /// `display == nil` applies to every display and clears per-display choices.

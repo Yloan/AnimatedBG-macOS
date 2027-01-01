@@ -29,6 +29,8 @@ macOS n'offre pas de moyen officiel de le faire : l'app modifie la liste des fon
 
 Une vidéo 1080p à 30 images par seconde ajoute environ 0,05 W à un MacBook Air M5, une vidéo 4K environ 0,25 W. Un grand GIF en ajoutait plus de 2 W : il est maintenant converti en vidéo à l'import. Détails et méthode : [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
+Une vidéo plus grande que l'écran du Mac, par exemple en 4K, est lue dans une copie réduite à la taille de cet écran. L'original reste dans la bibliothèque.
+
 L'animation s'arrête quand des fenêtres opaques cachent tout le fond, et continue dès qu'une partie reste visible.
 
 ## Organisation du code

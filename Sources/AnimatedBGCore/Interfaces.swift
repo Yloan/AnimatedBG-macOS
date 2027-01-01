@@ -60,7 +60,11 @@ public protocol WallpaperLibraryProviding: AnyObject {
     func importFile(at url: URL) async throws -> Wallpaper
     func remove(id: UUID) throws
     func rename(id: UUID, to name: String) throws
+    /// The file to play: the reduced copy when there is one.
     func fileURL(for wallpaper: Wallpaper) -> URL
+    /// Makes the missing copies of videos larger than the Mac's screen, and calls `onChange` after
+    /// each one. The originals are kept.
+    func reduceLargeVideos() async
     func thumbnailURL(for wallpaper: Wallpaper) -> URL?
 }
 

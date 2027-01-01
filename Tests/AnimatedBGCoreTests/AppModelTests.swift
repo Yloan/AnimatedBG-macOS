@@ -32,6 +32,7 @@ import Testing
     }
     func remove(id: UUID) throws { wallpapers.removeAll { $0.id == id }; onChange?(wallpapers) }
     func rename(id: UUID, to name: String) throws {}
+    func reduceLargeVideos() async {}
     func fileURL(for w: Wallpaper) -> URL { URL(fileURLWithPath: "/lib/\(w.fileName)") }
     func thumbnailURL(for w: Wallpaper) -> URL? { nil }
 }
