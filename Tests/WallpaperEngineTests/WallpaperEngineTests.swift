@@ -88,12 +88,14 @@ import Testing
         #expect(paused.source.player.rate == 0)
 
         // The pause survives a content change.
-        engine.setContent(try gif(), for: a)
+        engine.setContent(content(try fixtures.gif(delays: Array(repeating: 0.05, count: 40)), .gif), for: a)
         let gifPlayer = try #require(engine.surfaces[a]?.player as? GIFPlayer)
         #expect(gifPlayer.layer.contentsGravity == .resizeAspect)
         #expect(await wait { gifPlayer.layer.contents != nil })
+        // The first image depends on the time of day.
+        let position = gifPlayer.nextFrame
         try await Task.sleep(for: .milliseconds(200))
-        #expect(gifPlayer.nextFrame == 1)
+        #expect(gifPlayer.nextFrame == position)
     }
 
     @Test func onlyOneDisplayEmitsSound() async throws {
